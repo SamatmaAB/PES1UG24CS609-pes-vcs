@@ -155,6 +155,14 @@ int tree_from_index(ObjectID *id_out) {
         memcpy(&tree_entry->id, &entry->id, sizeof(ObjectID));
     }
 
+    // Step 3: Serialize each entry into the tree format
+    size_t tree_size;
+    void *tree_data = tree_serialize(&tree, &tree_size);
+    if (!tree_data) {
+        return -1; // Serialization failed
+    }
+
     // Placeholder for further steps
+    free(tree_data);
     return 0;
 }
