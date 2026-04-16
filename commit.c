@@ -176,6 +176,20 @@ int head_update(const ObjectID *new_commit) {
     return rename(tmp_path, target_path);
 }
 
+// Update the HEAD to point to a new commit ID.
+// Returns 0 on success, -1 on error.
+int head_update(const ObjectID *new_head_id) {
+    FILE *file = fopen(".pes/HEAD", "w");
+    if (!file) {
+        return -1; // Failed to open HEAD file
+    }
+
+    fprintf(file, "%s\n", hash_to_hex(new_head_id));
+    fclose(file);
+
+    return 0; // Success
+}
+
 // ─── TODO: Implement these ───────────────────────────────────────────────────
 
 // Create a new commit object and write it to the object store.
