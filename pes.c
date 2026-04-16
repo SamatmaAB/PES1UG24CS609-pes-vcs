@@ -153,6 +153,17 @@ void cmd_branch(void) {
     printf("* main\n");
 }
 
+// Usage: pes help
+void cmd_help(void) {
+    printf("PES Commands:\n");
+    printf("  init       Initialize a new repository\n");
+    printf("  add        Add files to the staging area\n");
+    printf("  commit     Commit changes\n");
+    printf("  status     Show the status of the repository\n");
+    printf("  log        Show the commit history\n");
+    printf("  branch     List branches\n");
+}
+
 // ─── PROVIDED: Command dispatch ─────────────────────────────────────────────
 
 int main(int argc, char *argv[]) {
@@ -175,6 +186,7 @@ int main(int argc, char *argv[]) {
     else if (strcmp(cmd, "commit") == 0)   cmd_commit(argc, argv);
     else if (strcmp(cmd, "log") == 0)      cmd_log();
     else if (strcmp(cmd, "branch") == 0)   cmd_branch();
+    else if (strcmp(cmd, "help") == 0)     cmd_help();
     else {
         fprintf(stderr, "Unknown command: %s\n", cmd);
         fprintf(stderr, "Run 'pes' with no arguments for usage.\n");
