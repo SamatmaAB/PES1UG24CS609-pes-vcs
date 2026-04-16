@@ -61,7 +61,12 @@ void cmd_status(void) {
         fprintf(stderr, "error: failed to load index\n");
         return;
     }
-    index_status(&index);
+
+    printf("Changes to be committed:\n");
+    for (int i = 0; i < index.count; i++) {
+        const IndexEntry *entry = &index.entries[i];
+        printf("    %s\n", entry->path);
+    }
 }
 
 // Usage: pes commit -m <message>
