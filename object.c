@@ -121,6 +121,13 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
         return 0; // Object already exists, no need to write
     }
 
+    // Step 4: Create shard directory if it doesn't exist
+    char shard_dir[256];
+    char object_path_buf[512];
+    object_path(id_out, object_path_buf, sizeof(object_path_buf));
+    snprintf(shard_dir, sizeof(shard_dir), "%.2s", object_path_buf);
+    mkdir(shard_dir, 0755); // Create shard directory
+
     free(full_object);
     return 0; // Placeholder for further steps
 }
