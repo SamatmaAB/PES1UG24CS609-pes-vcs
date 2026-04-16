@@ -125,25 +125,22 @@ int commit_walk(commit_walk_fn callback, void *ctx) {
     return 0;
 }
 
-// Read the current HEAD commit hash.
-int head_read(ObjectID *id_out) {
-    FILE *f = fopen(HEAD_FILE, "r");
-    if (!f) return -1;
-    char line[512];
-    if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
-    fclose(f);
-    line[strcspn(line, "\r\n")] = '\0'; // strip newline
-
-    char ref_path[512];
-    if (strncmp(line, "ref: ", 5) == 0) {
-        snprintf(ref_path, sizeof(ref_path), "%s/%s", PES_DIR, line + 5);
-        f = fopen(ref_path, "r");
-        if (!f) return -1; // Branch exists but has no commits yet
-        if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
-        fclose(f);
-        line[strcspn(line, "\r\n")] = '\0';
+// Read the current HEAD commit ID.
+// Returns 0 on success, -1 on error.
+int head_read(ObjectID *head_id_out) {
+    FILE *file = fopen(".pes/HEAD", "r");
+    if (!file) {
+        return -1; // Failed to open HEAD file
     }
-    return hex_to_hash(line, id_out);
+
+    char hex[HASH_HEX_SIZE + 1];
+    if (fscanf(file, "%64s", hex) != 1) {
+        fclose(file);
+        return -1; // Failed to read HEAD
+    }
+    fclose(file);
+
+    return hex_to_hash(hex, head_id_out); // Convert hex to ObjectID
 }
 
 // Update the current branch ref to point to a new commit atomically.
@@ -179,7 +176,47 @@ int head_update(const ObjectID *new_commit) {
     return rename(tmp_path, target_path);
 }
 
+// Update the HEAD to point to a new commit ID.
+// Returns 0 on success, -1 on error.
+int head_update(const ObjectID *new_head_id) {
+    FILE *file = fopen(".pes/HEAD", "w");
+    if (!file) {
+        return -1; // Failed to open HEAD file
+    }
+
+    fprintf(file, "%s\n", hash_to_hex(new_head_id));
+    fclose(file);
+
+    return 0; // Success
+}
+
 // ─── TODO: Implement these ───────────────────────────────────────────────────
+
+// Create a new commit object and write it to the object store.
+// Returns 0 on success, -1 on error.
+int commit_create(const ObjectID *tree_id, const ObjectID *parent_id, const char *author, const char *committer, const char *message, ObjectID *commit_id_out) {
+    char buffer[4096];
+    size_t offset = 0;
+
+    // Write the tree ID
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "tree %s\n", hash_to_hex(tree_id));
+
+    // Write the parent ID (if any)
+    if (parent_id) {
+        offset += snprintf(buffer + offset, sizeof(buffer) - offset, "parent %s\n", hash_to_hex(parent_id));
+    }
+
+    // Write the author and committer
+    time_t now = time(NULL);
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "author %s %ld\n", author, now);
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "committer %s %ld\n", committer, now);
+
+    // Write the commit message
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "\n%s\n", message);
+
+    // Write the commit object to the object store
+    return object_write(COMMIT, buffer, offset, commit_id_out);
+}
 
 // Create a new commit from the current staging area.
 //
@@ -198,4 +235,57 @@ int commit_create(const char *message, ObjectID *commit_id_out) {
     // (See Lab Appendix for logical steps)
     (void)message; (void)commit_id_out;
     return -1;
+}
+
+// Display the details of a commit for debugging purposes.
+void commit_display(const Commit *commit) {
+    printf("Commit Details:\n");
+    printf("Tree: %s\n", hash_to_hex(&commit->tree));
+    if (commit->has_parent) {
+        printf("Parent: %s\n", hash_to_hex(&commit->parent));
+    }
+    printf("Author: %s\n", commit->author);
+    printf("Committer: %s\n", commit->committer);
+    printf("Message:\n%s\n", commit->message);
+}
+
+// Traverse the commit history starting from a given commit.
+// Calls the provided callback for each commit.
+// Returns 0 on success, -1 on error.
+int commit_walk(const ObjectID *start_commit_id, int (*callback)(const Commit *commit)) {
+    ObjectID current_id = *start_commit_id;
+    Commit commit;
+
+    while (1) {
+        ObjectType type;
+        void *data;
+        size_t len;
+
+        // Read the commit object
+        if (object_read(&current_id, &type, &data, &len) < 0 || type != COMMIT) {
+            return -1; // Failed to read commit
+        }
+
+        // Parse the commit
+        if (commit_parse(data, len, &commit) < 0) {
+            free(data);
+            return -1; // Failed to parse commit
+        }
+        free(data);
+
+        // Call the callback
+        if (callback(&commit) < 0) {
+            return -1; // Callback signaled to stop
+        }
+
+        // Stop if there is no parent
+        if (!commit.has_parent) {
+            break;
+        }
+
+        // Move to the parent commit
+        current_id = commit.parent;
+    }
+
+    return 0; // Success
 }

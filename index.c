@@ -127,35 +127,59 @@ int index_status(const Index *index) {
 
 // ─── TODO: Implement these ───────────────────────────────────────────────────
 
-// Load the index from .pes/index.
-//
-// HINTS - Useful functions:
-//   - fopen (with "r"), fscanf, fclose : reading the text file line by line
-//   - hex_to_hash                      : converting the parsed string to ObjectID
-//
+// Load the index from the .pes/index file.
 // Returns 0 on success, -1 on error.
 int index_load(Index *index) {
-    // TODO: Implement index loading
-    // (See Lab Appendix for logical steps)
-    (void)index;
-    return -1;
+    FILE *file = fopen(".pes/index", "r");
+    if (!file) {
+        return -1; // Failed to open index file
+    }
+
+    index->count = 0;
+    while (fscanf(file, "%o %64s %ld %ld %[^
+]", 
+                  &index->entries[index->count].mode,
+                  index->entries[index->count].id.hash,
+                  &index->entries[index->count].mtime,
+                  &index->entries[index->count].size,
+                  index->entries[index->count].path) == 5) {
+        index->count++;
+        if (index->count >= MAX_INDEX_ENTRIES) {
+            fclose(file);
+            return -1; // Index too large
+        }
+    }
+
+    fclose(file);
+    return 0; // Success
 }
 
-// Save the index to .pes/index atomically.
-//
-// HINTS - Useful functions and syscalls:
-//   - qsort                            : sorting the entries array by path
-//   - fopen (with "w"), fprintf        : writing to the temporary file
-//   - hash_to_hex                      : converting ObjectID for text output
-//   - fflush, fileno, fsync, fclose    : flushing userspace buffers and syncing to disk
-//   - rename                           : atomically moving the temp file over the old index
-//
+// Save the index to the .pes/index file.
 // Returns 0 on success, -1 on error.
 int index_save(const Index *index) {
-    // TODO: Implement atomic index saving
-    // (See Lab Appendix for logical steps)
-    (void)index;
-    return -1;
+    FILE *file = fopen(".pes/index.tmp", "w");
+    if (!file) {
+        return -1; // Failed to open temporary index file
+    }
+
+    for (int i = 0; i < index->count; i++) {
+        const IndexEntry *entry = &index->entries[i];
+        fprintf(file, "%o %s %ld %ld %s\n",
+                entry->mode,
+                entry->id.hash,
+                entry->mtime,
+                entry->size,
+                entry->path);
+    }
+
+    fclose(file);
+
+    // Atomically replace the old index file
+    if (rename(".pes/index.tmp", ".pes/index") != 0) {
+        return -1; // Failed to rename temporary file
+    }
+
+    return 0; // Success
 }
 
 // Stage a file for the next commit.
@@ -167,9 +191,50 @@ int index_save(const Index *index) {
 //   - index_find                       : checking if the file is already staged
 //
 // Returns 0 on success, -1 on error.
-int index_add(Index *index, const char *path) {
-    // TODO: Implement file staging
-    // (See Lab Appendix for logical steps)
-    (void)index; (void)path;
-    return -1;
+int index_add(Index *index, const char *path, const ObjectID *id, uint32_t mode, time_t mtime, size_t size) {
+    // Check if the file already exists in the index
+    IndexEntry *existing = index_find(index, path);
+    if (existing) {
+        // Update the existing entry
+        existing->mode = mode;
+        existing->mtime = mtime;
+        existing->size = size;
+        memcpy(&existing->id, id, sizeof(ObjectID));
+    } else {
+        // Add a new entry
+        if (index->count >= MAX_INDEX_ENTRIES) {
+            return -1; // Index is full
+        }
+
+        IndexEntry *new_entry = &index->entries[index->count++];
+        new_entry->mode = mode;
+        new_entry->mtime = mtime;
+        new_entry->size = size;
+        strncpy(new_entry->path, path, sizeof(new_entry->path) - 1);
+        new_entry->path[sizeof(new_entry->path) - 1] = '\0';
+        memcpy(&new_entry->id, id, sizeof(ObjectID));
+    }
+
+    // Save the updated index
+    return index_save(index);
+}
+
+// Clear all entries in the index.
+void index_clear(Index *index) {
+    index->count = 0;
+    index_save(index);
+}
+
+// Print the contents of the index for debugging purposes.
+void index_print(const Index *index) {
+    printf("Index contents:\n");
+    for (int i = 0; i < index->count; i++) {
+        const IndexEntry *entry = &index->entries[i];
+        printf("%o %s %ld %ld %s\n",
+               entry->mode,
+               entry->id.hash,
+               entry->mtime,
+               entry->size,
+               entry->path);
+    }
 }

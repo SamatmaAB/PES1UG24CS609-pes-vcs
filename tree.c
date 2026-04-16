@@ -130,8 +130,46 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    // TODO: Implement recursive tree building
-    // (See Lab Appendix for logical steps)
-    (void)id_out;
-    return -1;
+    // Step 1: Open and parse the index file
+    FILE *index_file = fopen(INDEX_PATH, "r");
+    if (!index_file) {
+        return -1; // Failed to open index file
+    }
+
+    Index index;
+    if (index_load(index_file, &index) < 0) {
+        fclose(index_file);
+        return -1; // Failed to load index
+    }
+    fclose(index_file);
+
+    // Step 2: Iterate over index entries and collect file metadata
+    Tree tree = { .count = 0 };
+    for (size_t i = 0; i < index.count; i++) {
+        const IndexEntry *entry = &index.entries[i];
+        TreeEntry *tree_entry = &tree.entries[tree.count++];
+
+        tree_entry->mode = get_file_mode(entry->path);
+        strncpy(tree_entry->name, entry->path, sizeof(tree_entry->name) - 1);
+        tree_entry->name[sizeof(tree_entry->name) - 1] = '\0';
+        memcpy(&tree_entry->id, &entry->id, sizeof(ObjectID));
+    }
+
+    // Step 3: Serialize each entry into the tree format
+    size_t tree_size;
+    void *tree_data = tree_serialize(&tree, &tree_size);
+    if (!tree_data) {
+        return -1; // Serialization failed
+    }
+
+    // Step 4: Write the serialized tree to the object store
+    if (object_write(TREE, tree_data, tree_size, id_out) < 0) {
+        free(tree_data);
+        return -1; // Failed to write tree object
+    }
+
+    free(tree_data);
+
+    // Step 5: Return the tree's object ID
+    return 0; // Success
 }

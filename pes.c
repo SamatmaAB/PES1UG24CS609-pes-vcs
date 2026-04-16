@@ -61,26 +61,55 @@ void cmd_status(void) {
         fprintf(stderr, "error: failed to load index\n");
         return;
     }
-    index_status(&index);
+
+    printf("Changes to be committed:\n");
+    for (int i = 0; i < index.count; i++) {
+        const IndexEntry *entry = &index.entries[i];
+        printf("    %s\n", entry->path);
+    }
 }
 
 // Usage: pes commit -m <message>
 void cmd_commit(int argc, char *argv[]) {
     if (argc < 4 || strcmp(argv[2], "-m") != 0) {
-        fprintf(stderr, "error: commit requires a message (-m \"message\")\n");
+        fprintf(stderr, "Usage: pes commit -m <message>\n");
         return;
     }
 
     const char *message = argv[3];
-    ObjectID commit_id;
-    if (commit_create(message, &commit_id) != 0) {
-        fprintf(stderr, "error: commit failed\n");
+
+    // Load the index
+    Index index;
+    if (index_load(&index) != 0) {
+        fprintf(stderr, "error: failed to load index\n");
         return;
     }
 
-    char hex[HASH_HEX_SIZE + 1];
-    hash_to_hex(&commit_id, hex);
-    printf("Committed: %.12s... %s\n", hex, message);
+    // Create a tree object from the index
+    ObjectID tree_id;
+    if (tree_from_index(&tree_id) != 0) {
+        fprintf(stderr, "error: failed to write tree object\n");
+        return;
+    }
+
+    // Read the current HEAD commit (if any)
+    ObjectID parent_id;
+    int has_parent = (head_read(&parent_id) == 0);
+
+    // Create a new commit object
+    ObjectID commit_id;
+    if (commit_create(&tree_id, has_parent ? &parent_id : NULL, "Author", "Committer", message, &commit_id) != 0) {
+        fprintf(stderr, "error: failed to create commit\n");
+        return;
+    }
+
+    // Update HEAD to point to the new commit
+    if (head_update(&commit_id) != 0) {
+        fprintf(stderr, "error: failed to update HEAD\n");
+        return;
+    }
+
+    printf("[main] %s\n\n    %s\n", hash_to_hex(&commit_id), message);
 }
 
 // Callback for commit_walk used by cmd_log.
@@ -96,9 +125,43 @@ static void print_commit(const ObjectID *id, const Commit *commit, void *ctx) {
 
 // Usage: pes log
 void cmd_log(void) {
-    if (commit_walk(print_commit, NULL) != 0) {
-        fprintf(stderr, "No commits yet.\n");
+    ObjectID head_id;
+    if (head_read(&head_id) != 0) {
+        fprintf(stderr, "error: no commits yet\n");
+        return;
     }
+
+    // Traverse the commit history
+    int callback(const Commit *commit) {
+        printf("commit %s\n", hash_to_hex(&commit->id));
+        if (commit->has_parent) {
+            printf("Parent: %s\n", hash_to_hex(&commit->parent));
+        }
+        printf("Author: %s\n", commit->author);
+        printf("Date: %ld\n", commit->timestamp);
+        printf("\n    %s\n\n", commit->message);
+        return 0; // Continue traversal
+    }
+
+    if (commit_walk(&head_id, callback) != 0) {
+        fprintf(stderr, "error: failed to traverse commit history\n");
+    }
+}
+
+// Usage: pes branch
+void cmd_branch(void) {
+    printf("* main\n");
+}
+
+// Usage: pes help
+void cmd_help(void) {
+    printf("PES Commands:\n");
+    printf("  init       Initialize a new repository\n");
+    printf("  add        Add files to the staging area\n");
+    printf("  commit     Commit changes\n");
+    printf("  status     Show the status of the repository\n");
+    printf("  log        Show the commit history\n");
+    printf("  branch     List branches\n");
 }
 
 // ─── PROVIDED: Command dispatch ─────────────────────────────────────────────
@@ -122,6 +185,8 @@ int main(int argc, char *argv[]) {
     else if (strcmp(cmd, "status") == 0)   cmd_status();
     else if (strcmp(cmd, "commit") == 0)   cmd_commit(argc, argv);
     else if (strcmp(cmd, "log") == 0)      cmd_log();
+    else if (strcmp(cmd, "branch") == 0)   cmd_branch();
+    else if (strcmp(cmd, "help") == 0)     cmd_help();
     else {
         fprintf(stderr, "Unknown command: %s\n", cmd);
         fprintf(stderr, "Run 'pes' with no arguments for usage.\n");

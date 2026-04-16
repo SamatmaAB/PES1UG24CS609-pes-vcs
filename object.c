@@ -70,15 +70,16 @@ int object_exists(const ObjectID *id) {
 //   and <size> is the decimal string of the data length
 //
 // Steps:
-//   1. Build the full object: header ("blob 16\0") + data
-//   2. Compute SHA-256 hash of the FULL object (header + data)
-//   3. Check if object already exists (deduplication) — if so, just return success
-//   4. Create shard directory (.pes/objects/XX/) if it doesn't exist
-//   5. Write to a temporary file in the same shard directory
-//   6. fsync() the temporary file to ensure data reaches disk
-//   7. rename() the temp file to the final path (atomic on POSIX)
-//   8. Open and fsync() the shard directory to persist the rename
-//   9. Store the computed hash in *id_out
+//   1. Format the object header
+//   2. Combine header and data
+//   3. Compute SHA-256 hash of the FULL object (header + data)
+//   4. Check if object already exists (deduplication) — if so, just return success
+//   5. Create shard directory (.pes/objects/XX/) if it doesn't exist
+//   6. Write to a temporary file in the same shard directory
+//   7. fsync() the temporary file to ensure data reaches disk
+//   8. rename() the temp file to the final path (atomic on POSIX)
+//   9. Open and fsync() the shard directory to persist the rename
+//   10. Store the computed hash in *id_out
 
 // HINTS - Useful syscalls and functions for this phase:
 //   - sprintf / snprintf : formatting the header string
@@ -94,9 +95,70 @@ int object_exists(const ObjectID *id) {
 //
 // Returns 0 on success, -1 on error.
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
-    // TODO: Implement
-    (void)type; (void)data; (void)len; (void)id_out;
-    return -1;
+    // Step 1: Format the object header
+    char header[64];
+    int header_len = snprintf(header, sizeof(header), "%s %zu\0", 
+                              type == BLOB ? "blob" : type == TREE ? "tree" : "commit", len);
+    if (header_len < 0 || (size_t)header_len >= sizeof(header)) {
+        return -1; // Header formatting failed
+    }
+
+    // Combine header and data
+    size_t total_len = header_len + len;
+    void *full_object = malloc(total_len);
+    if (!full_object) {
+        return -1; // Memory allocation failed
+    }
+    memcpy(full_object, header, header_len);
+    memcpy((char *)full_object + header_len, data, len);
+
+    // Step 2: Compute the hash of the full object
+    compute_hash(full_object, total_len, id_out);
+
+    // Step 3: Check if the object already exists
+    if (object_exists(id_out)) {
+        free(full_object);
+        return 0; // Object already exists, no need to write
+    }
+
+    // Step 4: Create shard directory if it doesn't exist
+    char shard_dir[256];
+    char object_path_buf[512];
+    object_path(id_out, object_path_buf, sizeof(object_path_buf));
+    snprintf(shard_dir, sizeof(shard_dir), "%.2s", object_path_buf);
+    mkdir(shard_dir, 0755); // Create shard directory
+
+    // Step 5: Write to a temporary file
+    char temp_path[512];
+    snprintf(temp_path, sizeof(temp_path), "%s.tmp", object_path_buf);
+    int fd = open(temp_path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd < 0) {
+        free(full_object);
+        return -1; // Failed to open temp file
+    }
+    if (write(fd, full_object, total_len) != (ssize_t)total_len) {
+        close(fd);
+        free(full_object);
+        return -1; // Failed to write full object
+    }
+    fsync(fd); // Ensure data is written to disk
+    close(fd);
+
+    // Step 6: Atomically rename the file
+    if (rename(temp_path, object_path_buf) < 0) {
+        free(full_object);
+        return -1; // Failed to rename temp file
+    }
+
+    // Step 7: Finalize the write by syncing the shard directory
+    int shard_fd = open(shard_dir, O_DIRECTORY);
+    if (shard_fd >= 0) {
+        fsync(shard_fd);
+        close(shard_fd);
+    }
+
+    free(full_object);
+    return 0; // Success
 }
 
 // Read an object from the store.
