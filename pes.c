@@ -67,20 +67,44 @@ void cmd_status(void) {
 // Usage: pes commit -m <message>
 void cmd_commit(int argc, char *argv[]) {
     if (argc < 4 || strcmp(argv[2], "-m") != 0) {
-        fprintf(stderr, "error: commit requires a message (-m \"message\")\n");
+        fprintf(stderr, "Usage: pes commit -m <message>\n");
         return;
     }
 
     const char *message = argv[3];
-    ObjectID commit_id;
-    if (commit_create(message, &commit_id) != 0) {
-        fprintf(stderr, "error: commit failed\n");
+
+    // Load the index
+    Index index;
+    if (index_load(&index) != 0) {
+        fprintf(stderr, "error: failed to load index\n");
         return;
     }
 
-    char hex[HASH_HEX_SIZE + 1];
-    hash_to_hex(&commit_id, hex);
-    printf("Committed: %.12s... %s\n", hex, message);
+    // Create a tree object from the index
+    ObjectID tree_id;
+    if (tree_from_index(&tree_id) != 0) {
+        fprintf(stderr, "error: failed to write tree object\n");
+        return;
+    }
+
+    // Read the current HEAD commit (if any)
+    ObjectID parent_id;
+    int has_parent = (head_read(&parent_id) == 0);
+
+    // Create a new commit object
+    ObjectID commit_id;
+    if (commit_create(&tree_id, has_parent ? &parent_id : NULL, "Author", "Committer", message, &commit_id) != 0) {
+        fprintf(stderr, "error: failed to create commit\n");
+        return;
+    }
+
+    // Update HEAD to point to the new commit
+    if (head_update(&commit_id) != 0) {
+        fprintf(stderr, "error: failed to update HEAD\n");
+        return;
+    }
+
+    printf("[main] %s\n\n    %s\n", hash_to_hex(&commit_id), message);
 }
 
 // Callback for commit_walk used by cmd_log.
