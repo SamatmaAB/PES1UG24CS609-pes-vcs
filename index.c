@@ -191,9 +191,30 @@ int index_save(const Index *index) {
 //   - index_find                       : checking if the file is already staged
 //
 // Returns 0 on success, -1 on error.
-int index_add(Index *index, const char *path) {
-    // TODO: Implement file staging
-    // (See Lab Appendix for logical steps)
-    (void)index; (void)path;
-    return -1;
+int index_add(Index *index, const char *path, const ObjectID *id, uint32_t mode, time_t mtime, size_t size) {
+    // Check if the file already exists in the index
+    IndexEntry *existing = index_find(index, path);
+    if (existing) {
+        // Update the existing entry
+        existing->mode = mode;
+        existing->mtime = mtime;
+        existing->size = size;
+        memcpy(&existing->id, id, sizeof(ObjectID));
+    } else {
+        // Add a new entry
+        if (index->count >= MAX_INDEX_ENTRIES) {
+            return -1; // Index is full
+        }
+
+        IndexEntry *new_entry = &index->entries[index->count++];
+        new_entry->mode = mode;
+        new_entry->mtime = mtime;
+        new_entry->size = size;
+        strncpy(new_entry->path, path, sizeof(new_entry->path) - 1);
+        new_entry->path[sizeof(new_entry->path) - 1] = '\0';
+        memcpy(&new_entry->id, id, sizeof(ObjectID));
+    }
+
+    // Save the updated index
+    return index_save(index);
 }
