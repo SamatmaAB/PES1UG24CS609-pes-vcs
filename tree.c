@@ -143,6 +143,18 @@ int tree_from_index(ObjectID *id_out) {
     }
     fclose(index_file);
 
+    // Step 2: Iterate over index entries and collect file metadata
+    Tree tree = { .count = 0 };
+    for (size_t i = 0; i < index.count; i++) {
+        const IndexEntry *entry = &index.entries[i];
+        TreeEntry *tree_entry = &tree.entries[tree.count++];
+
+        tree_entry->mode = get_file_mode(entry->path);
+        strncpy(tree_entry->name, entry->path, sizeof(tree_entry->name) - 1);
+        tree_entry->name[sizeof(tree_entry->name) - 1] = '\0';
+        memcpy(&tree_entry->id, &entry->id, sizeof(ObjectID));
+    }
+
     // Placeholder for further steps
     return 0;
 }
