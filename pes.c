@@ -148,6 +148,11 @@ void cmd_log(void) {
     }
 }
 
+// Usage: pes branch
+void cmd_branch(void) {
+    printf("* main\n");
+}
+
 // ─── PROVIDED: Command dispatch ─────────────────────────────────────────────
 
 int main(int argc, char *argv[]) {
@@ -169,6 +174,7 @@ int main(int argc, char *argv[]) {
     else if (strcmp(cmd, "status") == 0)   cmd_status();
     else if (strcmp(cmd, "commit") == 0)   cmd_commit(argc, argv);
     else if (strcmp(cmd, "log") == 0)      cmd_log();
+    else if (strcmp(cmd, "branch") == 0)   cmd_branch();
     else {
         fprintf(stderr, "Unknown command: %s\n", cmd);
         fprintf(stderr, "Run 'pes' with no arguments for usage.\n");
