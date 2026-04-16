@@ -144,8 +144,21 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     fsync(fd); // Ensure data is written to disk
     close(fd);
 
+    // Step 6: Atomically rename the file
+    if (rename(temp_path, object_path_buf) < 0) {
+        free(full_object);
+        return -1; // Failed to rename temp file
+    }
+
+    // Step 7: Finalize the write by syncing the shard directory
+    int shard_fd = open(shard_dir, O_DIRECTORY);
+    if (shard_fd >= 0) {
+        fsync(shard_fd);
+        close(shard_fd);
+    }
+
     free(full_object);
-    return 0; // Placeholder for further steps
+    return 0; // Success
 }
 
 // Read an object from the store.
