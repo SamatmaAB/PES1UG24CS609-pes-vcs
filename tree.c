@@ -162,7 +162,12 @@ int tree_from_index(ObjectID *id_out) {
         return -1; // Serialization failed
     }
 
-    // Placeholder for further steps
+    // Step 4: Write the serialized tree to the object store
+    if (object_write(TREE, tree_data, tree_size, id_out) < 0) {
+        free(tree_data);
+        return -1; // Failed to write tree object
+    }
+
     free(tree_data);
     return 0;
 }
