@@ -120,8 +120,26 @@ static void print_commit(const ObjectID *id, const Commit *commit, void *ctx) {
 
 // Usage: pes log
 void cmd_log(void) {
-    if (commit_walk(print_commit, NULL) != 0) {
-        fprintf(stderr, "No commits yet.\n");
+    ObjectID head_id;
+    if (head_read(&head_id) != 0) {
+        fprintf(stderr, "error: no commits yet\n");
+        return;
+    }
+
+    // Traverse the commit history
+    int callback(const Commit *commit) {
+        printf("commit %s\n", hash_to_hex(&commit->id));
+        if (commit->has_parent) {
+            printf("Parent: %s\n", hash_to_hex(&commit->parent));
+        }
+        printf("Author: %s\n", commit->author);
+        printf("Date: %ld\n", commit->timestamp);
+        printf("\n    %s\n\n", commit->message);
+        return 0; // Continue traversal
+    }
+
+    if (commit_walk(&head_id, callback) != 0) {
+        fprintf(stderr, "error: failed to traverse commit history\n");
     }
 }
 
