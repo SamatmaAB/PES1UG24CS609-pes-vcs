@@ -219,6 +219,12 @@ int index_add(Index *index, const char *path, const ObjectID *id, uint32_t mode,
     return index_save(index);
 }
 
+// Clear all entries in the index.
+void index_clear(Index *index) {
+    index->count = 0;
+    index_save(index);
+}
+
 // Print the contents of the index for debugging purposes.
 void index_print(const Index *index) {
     printf("Index contents:\n");
