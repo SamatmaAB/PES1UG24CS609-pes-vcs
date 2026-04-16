@@ -181,6 +181,32 @@ int head_update(const ObjectID *new_commit) {
 
 // ─── TODO: Implement these ───────────────────────────────────────────────────
 
+// Create a new commit object and write it to the object store.
+// Returns 0 on success, -1 on error.
+int commit_create(const ObjectID *tree_id, const ObjectID *parent_id, const char *author, const char *committer, const char *message, ObjectID *commit_id_out) {
+    char buffer[4096];
+    size_t offset = 0;
+
+    // Write the tree ID
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "tree %s\n", hash_to_hex(tree_id));
+
+    // Write the parent ID (if any)
+    if (parent_id) {
+        offset += snprintf(buffer + offset, sizeof(buffer) - offset, "parent %s\n", hash_to_hex(parent_id));
+    }
+
+    // Write the author and committer
+    time_t now = time(NULL);
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "author %s %ld\n", author, now);
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "committer %s %ld\n", committer, now);
+
+    // Write the commit message
+    offset += snprintf(buffer + offset, sizeof(buffer) - offset, "\n%s\n", message);
+
+    // Write the commit object to the object store
+    return object_write(COMMIT, buffer, offset, commit_id_out);
+}
+
 // Create a new commit from the current staging area.
 //
 // HINTS - Useful functions to call:
