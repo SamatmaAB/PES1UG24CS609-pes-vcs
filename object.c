@@ -128,6 +128,22 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     snprintf(shard_dir, sizeof(shard_dir), "%.2s", object_path_buf);
     mkdir(shard_dir, 0755); // Create shard directory
 
+    // Step 5: Write to a temporary file
+    char temp_path[512];
+    snprintf(temp_path, sizeof(temp_path), "%s.tmp", object_path_buf);
+    int fd = open(temp_path, O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    if (fd < 0) {
+        free(full_object);
+        return -1; // Failed to open temp file
+    }
+    if (write(fd, full_object, total_len) != (ssize_t)total_len) {
+        close(fd);
+        free(full_object);
+        return -1; // Failed to write full object
+    }
+    fsync(fd); // Ensure data is written to disk
+    close(fd);
+
     free(full_object);
     return 0; // Placeholder for further steps
 }
