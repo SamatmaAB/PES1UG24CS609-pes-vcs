@@ -115,6 +115,12 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
     // Step 2: Compute the hash of the full object
     compute_hash(full_object, total_len, id_out);
 
+    // Step 3: Check if the object already exists
+    if (object_exists(id_out)) {
+        free(full_object);
+        return 0; // Object already exists, no need to write
+    }
+
     free(full_object);
     return 0; // Placeholder for further steps
 }
