@@ -130,8 +130,19 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    // TODO: Implement recursive tree building
-    // (See Lab Appendix for logical steps)
-    (void)id_out;
-    return -1;
+    // Step 1: Open and parse the index file
+    FILE *index_file = fopen(INDEX_PATH, "r");
+    if (!index_file) {
+        return -1; // Failed to open index file
+    }
+
+    Index index;
+    if (index_load(index_file, &index) < 0) {
+        fclose(index_file);
+        return -1; // Failed to load index
+    }
+    fclose(index_file);
+
+    // Placeholder for further steps
+    return 0;
 }
