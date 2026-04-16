@@ -70,15 +70,16 @@ int object_exists(const ObjectID *id) {
 //   and <size> is the decimal string of the data length
 //
 // Steps:
-//   1. Build the full object: header ("blob 16\0") + data
-//   2. Compute SHA-256 hash of the FULL object (header + data)
-//   3. Check if object already exists (deduplication) — if so, just return success
-//   4. Create shard directory (.pes/objects/XX/) if it doesn't exist
-//   5. Write to a temporary file in the same shard directory
-//   6. fsync() the temporary file to ensure data reaches disk
-//   7. rename() the temp file to the final path (atomic on POSIX)
-//   8. Open and fsync() the shard directory to persist the rename
-//   9. Store the computed hash in *id_out
+//   1. Format the object header
+//   2. Combine header and data
+//   3. Compute SHA-256 hash of the FULL object (header + data)
+//   4. Check if object already exists (deduplication) — if so, just return success
+//   5. Create shard directory (.pes/objects/XX/) if it doesn't exist
+//   6. Write to a temporary file in the same shard directory
+//   7. fsync() the temporary file to ensure data reaches disk
+//   8. rename() the temp file to the final path (atomic on POSIX)
+//   9. Open and fsync() the shard directory to persist the rename
+//   10. Store the computed hash in *id_out
 
 // HINTS - Useful syscalls and functions for this phase:
 //   - sprintf / snprintf : formatting the header string
@@ -94,9 +95,28 @@ int object_exists(const ObjectID *id) {
 //
 // Returns 0 on success, -1 on error.
 int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
-    // TODO: Implement
-    (void)type; (void)data; (void)len; (void)id_out;
-    return -1;
+    // Step 1: Format the object header
+    char header[64];
+    int header_len = snprintf(header, sizeof(header), "%s %zu\0", 
+                              type == BLOB ? "blob" : type == TREE ? "tree" : "commit", len);
+    if (header_len < 0 || (size_t)header_len >= sizeof(header)) {
+        return -1; // Header formatting failed
+    }
+
+    // Combine header and data
+    size_t total_len = header_len + len;
+    void *full_object = malloc(total_len);
+    if (!full_object) {
+        return -1; // Memory allocation failed
+    }
+    memcpy(full_object, header, header_len);
+    memcpy((char *)full_object + header_len, data, len);
+
+    // Step 2: Compute the hash of the full object
+    compute_hash(full_object, total_len, id_out);
+
+    free(full_object);
+    return 0; // Placeholder for further steps
 }
 
 // Read an object from the store.
