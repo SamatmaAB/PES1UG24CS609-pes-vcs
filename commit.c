@@ -237,3 +237,44 @@ void commit_display(const Commit *commit) {
     printf("Committer: %s\n", commit->committer);
     printf("Message:\n%s\n", commit->message);
 }
+
+// Traverse the commit history starting from a given commit.
+// Calls the provided callback for each commit.
+// Returns 0 on success, -1 on error.
+int commit_walk(const ObjectID *start_commit_id, int (*callback)(const Commit *commit)) {
+    ObjectID current_id = *start_commit_id;
+    Commit commit;
+
+    while (1) {
+        ObjectType type;
+        void *data;
+        size_t len;
+
+        // Read the commit object
+        if (object_read(&current_id, &type, &data, &len) < 0 || type != COMMIT) {
+            return -1; // Failed to read commit
+        }
+
+        // Parse the commit
+        if (commit_parse(data, len, &commit) < 0) {
+            free(data);
+            return -1; // Failed to parse commit
+        }
+        free(data);
+
+        // Call the callback
+        if (callback(&commit) < 0) {
+            return -1; // Callback signaled to stop
+        }
+
+        // Stop if there is no parent
+        if (!commit.has_parent) {
+            break;
+        }
+
+        // Move to the parent commit
+        current_id = commit.parent;
+    }
+
+    return 0; // Success
+}
