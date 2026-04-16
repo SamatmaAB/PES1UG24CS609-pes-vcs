@@ -218,3 +218,17 @@ int index_add(Index *index, const char *path, const ObjectID *id, uint32_t mode,
     // Save the updated index
     return index_save(index);
 }
+
+// Print the contents of the index for debugging purposes.
+void index_print(const Index *index) {
+    printf("Index contents:\n");
+    for (int i = 0; i < index->count; i++) {
+        const IndexEntry *entry = &index->entries[i];
+        printf("%o %s %ld %ld %s\n",
+               entry->mode,
+               entry->id.hash,
+               entry->mtime,
+               entry->size,
+               entry->path);
+    }
+}
