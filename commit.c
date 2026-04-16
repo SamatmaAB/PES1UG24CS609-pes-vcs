@@ -125,25 +125,22 @@ int commit_walk(commit_walk_fn callback, void *ctx) {
     return 0;
 }
 
-// Read the current HEAD commit hash.
-int head_read(ObjectID *id_out) {
-    FILE *f = fopen(HEAD_FILE, "r");
-    if (!f) return -1;
-    char line[512];
-    if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
-    fclose(f);
-    line[strcspn(line, "\r\n")] = '\0'; // strip newline
-
-    char ref_path[512];
-    if (strncmp(line, "ref: ", 5) == 0) {
-        snprintf(ref_path, sizeof(ref_path), "%s/%s", PES_DIR, line + 5);
-        f = fopen(ref_path, "r");
-        if (!f) return -1; // Branch exists but has no commits yet
-        if (!fgets(line, sizeof(line), f)) { fclose(f); return -1; }
-        fclose(f);
-        line[strcspn(line, "\r\n")] = '\0';
+// Read the current HEAD commit ID.
+// Returns 0 on success, -1 on error.
+int head_read(ObjectID *head_id_out) {
+    FILE *file = fopen(".pes/HEAD", "r");
+    if (!file) {
+        return -1; // Failed to open HEAD file
     }
-    return hex_to_hash(line, id_out);
+
+    char hex[HASH_HEX_SIZE + 1];
+    if (fscanf(file, "%64s", hex) != 1) {
+        fclose(file);
+        return -1; // Failed to read HEAD
+    }
+    fclose(file);
+
+    return hex_to_hash(hex, head_id_out); // Convert hex to ObjectID
 }
 
 // Update the current branch ref to point to a new commit atomically.
