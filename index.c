@@ -154,21 +154,32 @@ int index_load(Index *index) {
     return 0; // Success
 }
 
-// Save the index to .pes/index atomically.
-//
-// HINTS - Useful functions and syscalls:
-//   - qsort                            : sorting the entries array by path
-//   - fopen (with "w"), fprintf        : writing to the temporary file
-//   - hash_to_hex                      : converting ObjectID for text output
-//   - fflush, fileno, fsync, fclose    : flushing userspace buffers and syncing to disk
-//   - rename                           : atomically moving the temp file over the old index
-//
+// Save the index to the .pes/index file.
 // Returns 0 on success, -1 on error.
 int index_save(const Index *index) {
-    // TODO: Implement atomic index saving
-    // (See Lab Appendix for logical steps)
-    (void)index;
-    return -1;
+    FILE *file = fopen(".pes/index.tmp", "w");
+    if (!file) {
+        return -1; // Failed to open temporary index file
+    }
+
+    for (int i = 0; i < index->count; i++) {
+        const IndexEntry *entry = &index->entries[i];
+        fprintf(file, "%o %s %ld %ld %s\n",
+                entry->mode,
+                entry->id.hash,
+                entry->mtime,
+                entry->size,
+                entry->path);
+    }
+
+    fclose(file);
+
+    // Atomically replace the old index file
+    if (rename(".pes/index.tmp", ".pes/index") != 0) {
+        return -1; // Failed to rename temporary file
+    }
+
+    return 0; // Success
 }
 
 // Stage a file for the next commit.
