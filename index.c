@@ -127,18 +127,31 @@ int index_status(const Index *index) {
 
 // ─── TODO: Implement these ───────────────────────────────────────────────────
 
-// Load the index from .pes/index.
-//
-// HINTS - Useful functions:
-//   - fopen (with "r"), fscanf, fclose : reading the text file line by line
-//   - hex_to_hash                      : converting the parsed string to ObjectID
-//
+// Load the index from the .pes/index file.
 // Returns 0 on success, -1 on error.
 int index_load(Index *index) {
-    // TODO: Implement index loading
-    // (See Lab Appendix for logical steps)
-    (void)index;
-    return -1;
+    FILE *file = fopen(".pes/index", "r");
+    if (!file) {
+        return -1; // Failed to open index file
+    }
+
+    index->count = 0;
+    while (fscanf(file, "%o %64s %ld %ld %[^
+]", 
+                  &index->entries[index->count].mode,
+                  index->entries[index->count].id.hash,
+                  &index->entries[index->count].mtime,
+                  &index->entries[index->count].size,
+                  index->entries[index->count].path) == 5) {
+        index->count++;
+        if (index->count >= MAX_INDEX_ENTRIES) {
+            fclose(file);
+            return -1; // Index too large
+        }
+    }
+
+    fclose(file);
+    return 0; // Success
 }
 
 // Save the index to .pes/index atomically.
