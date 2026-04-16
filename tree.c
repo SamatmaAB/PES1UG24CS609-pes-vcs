@@ -169,5 +169,7 @@ int tree_from_index(ObjectID *id_out) {
     }
 
     free(tree_data);
-    return 0;
+
+    // Step 5: Return the tree's object ID
+    return 0; // Success
 }
