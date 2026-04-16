@@ -225,3 +225,15 @@ int commit_create(const char *message, ObjectID *commit_id_out) {
     (void)message; (void)commit_id_out;
     return -1;
 }
+
+// Display the details of a commit for debugging purposes.
+void commit_display(const Commit *commit) {
+    printf("Commit Details:\n");
+    printf("Tree: %s\n", hash_to_hex(&commit->tree));
+    if (commit->has_parent) {
+        printf("Parent: %s\n", hash_to_hex(&commit->parent));
+    }
+    printf("Author: %s\n", commit->author);
+    printf("Committer: %s\n", commit->committer);
+    printf("Message:\n%s\n", commit->message);
+}
